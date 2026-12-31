@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Danhausa Services",
+    "slug": "danhausa-services",
+    "scheme": "danhausa",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.danhausa.services"
+    },
+    "android": {
+      "package": "com.danhausa.services",
+      "adaptiveIcon": {
+        "backgroundColor": "#e9f3ed"
+      }
+    },
+    "experiments": {
+      "typedRoutes": false
+    },
+    "plugins": [
+      "expo-status-bar"
+    ]
+  }
+}
