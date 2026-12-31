@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
+import { useServiceCatalog } from '../../hooks/useServiceCatalog';
 
 interface CustomerDashboardPageProps {
   onNavigate: (page: string) => void;
@@ -124,6 +125,8 @@ function groupIntoBatches(bookings: Booking[]): BookingBatch[] {
 }
 
 export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardPageProps) {
+  const { services: catalogServices, loading: catalogLoading } = useServiceCatalog();
+  const serviceOptions = catalogServices.map(service => service.name);
   const { user, signOut } = useAuth();
   const [tab, setTab] = useState<Tab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -133,10 +136,17 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
   const [bookingSearch, setBookingSearch] = useState('');
   const [bookingFilter, setBookingFilter] = useState('all');
   const [expandedBatch, setExpandedBatch] = useState<string | null>(null);
+  const [bookingActionError, setBookingActionError] = useState('');
 
   // Multi-service request form
   const [sharedLocation, setSharedLocation] = useState('');
   const [services, setServices] = useState<ServiceItem[]>([newServiceItem()]);
+  useEffect(() => {
+    if (catalogLoading) return;
+    setServices(current => current.map(service => serviceOptions.includes(service.service_type)
+      ? service
+      : { ...service, service_type: serviceOptions[0] || '' }));
+  }, [catalogLoading, catalogServices]);
   const [reqSubmitting, setReqSubmitting] = useState(false);
   const [reqSuccess, setReqSuccess] = useState(false);
   const [reqError, setReqError] = useState('');
@@ -383,7 +393,18 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
 
   const cancelBooking = async (id: string) => {
     if (!confirm('Cancel this booking?')) return;
-    await supabase.from('service_bookings').update({ status: 'cancelled' }).eq('id', id).eq('customer_id', user?.id);
+    setBookingActionError('');
+    const { data, error } = await supabase
+      .from('service_bookings')
+      .update({ status: 'cancelled' })
+      .eq('id', id)
+      .eq('customer_id', user?.id)
+      .select('id')
+      .maybeSingle();
+    if (error || !data) {
+      setBookingActionError(error?.message || 'This booking could not be cancelled. Refresh and try again.');
+      return;
+    }
     setBookings(prev => prev.map(b => b.id === id ? { ...b, status: 'cancelled' } : b));
   };
 
@@ -446,7 +467,7 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
+    <div className="portal-dashboard flex h-screen bg-slate-50 overflow-hidden">
       {sidebarOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm lg:hidden z-40" onClick={() => setSidebarOpen(false)} />
       )}
@@ -528,11 +549,19 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
           {/* ── OVERVIEW ── */}
           {tab === 'overview' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Welcome back, {profile?.full_name?.split(' ')[0] || 'there'}!
-                </h1>
-                <p className="text-gray-500 mt-1">Here's a summary of your service activity.</p>
+              <div className="dashboard-welcome relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-primary-900 via-primary-800 to-primary-600 px-5 py-6 text-white shadow-lg sm:px-7 sm:py-8">
+                <div aria-hidden="true" className="absolute -right-10 -top-20 -z-10 h-56 w-56 rounded-full border border-white/10" />
+                <div className="absolute -bottom-16 right-20 -z-10 h-40 w-40 rounded-full bg-secondary-500/20 blur-3xl" />
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary-100/80">Customer dashboard</p>
+                    <h1 className="mt-2 text-2xl font-extrabold text-white sm:text-3xl">Welcome back, {profile?.full_name?.split(' ')[0] || 'there'}!</h1>
+                    <p className="mt-2 text-sm leading-6 text-white/75 sm:text-base">Here's a summary of your service activity.</p>
+                  </div>
+                  <button onClick={() => setTab('request')} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-white px-4 py-3 text-sm font-bold text-primary-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-primary-50 sm:self-auto">
+                    <PlusCircle size={17} /> Make a request
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -639,6 +668,8 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
                 <h1 className="text-2xl font-bold text-gray-900">My Bookings</h1>
                 <p className="text-gray-500 mt-1">Track and manage all your service requests</p>
               </div>
+
+              {bookingActionError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{bookingActionError}</div>}
 
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
@@ -835,12 +866,22 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
                               <button
                                 onClick={async () => {
                                   if (!confirm(`Cancel all ${batch.items.length} services in this batch?`)) return;
+                                  setBookingActionError('');
+                                  let failed = false;
                                   for (const b of batch.items) {
                                     if (['new', 'contacted'].includes(b.status)) {
-                                      await supabase.from('service_bookings').update({ status: 'cancelled' }).eq('id', b.id).eq('customer_id', user?.id);
+                                      const { data, error } = await supabase
+                                        .from('service_bookings')
+                                        .update({ status: 'cancelled' })
+                                        .eq('id', b.id)
+                                        .eq('customer_id', user?.id)
+                                        .select('id')
+                                        .maybeSingle();
+                                      if (error || !data) failed = true;
                                     }
                                   }
                                   await loadBookings();
+                                  if (failed) setBookingActionError('Some bookings could not be cancelled. Refresh and check their current status.');
                                 }}
                                 className="w-full flex items-center justify-center gap-2 text-red-500 hover:text-red-700 border border-red-200 hover:border-red-400 bg-red-50 hover:bg-red-100 py-2 rounded-lg text-xs font-semibold transition-all"
                               >
@@ -950,9 +991,11 @@ export default function CustomerDashboardPage({ onNavigate }: CustomerDashboardP
                               <select
                                 value={svc.service_type}
                                 onChange={e => updateService(svc.id, 'service_type', e.target.value)}
+                                required
                                 className="w-full appearance-none px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 bg-white pr-8 text-sm"
                               >
-                                {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+                                {serviceOptions.length === 0 && <option value="" disabled>No services currently listed</option>}
+                                {serviceOptions.map(s => <option key={s} value={s}>{s}</option>)}
                               </select>
                               <ChevronDown size={14} className="absolute right-3 top-3 text-gray-400 pointer-events-none" />
                             </div>

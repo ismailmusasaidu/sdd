@@ -1,20 +1,13 @@
 import { useState } from 'react';
-import { Smartphone, Star, Users, Shield, Clock } from 'lucide-react';
+import { Smartphone, Star, Users, Shield, Clock, ArrowRight } from 'lucide-react';
 import BookingModal from '../components/BookingModal';
 import ServiceCard from '../components/ServiceCard';
 import PartnersSlider from '../components/PartnersSlider';
 import TeamSlider from '../components/TeamSlider';
 import Gallery from '../components/Gallery';
-import {
-  Sparkles,
-  Car,
-  Zap,
-  Wrench,
-  Hammer,
-  Settings,
-  ChefHat,
-  GraduationCap
-} from 'lucide-react';
+import ProfessionalSlider from '../components/ProfessionalSlider';
+import { useServiceCatalog } from '../hooks/useServiceCatalog';
+import { useServiceAreaContent } from '../hooks/useServiceAreaContent';
 
 interface HomePageProps {
   onNavigate: (page: string) => void;
@@ -22,49 +15,8 @@ interface HomePageProps {
 
 export default function HomePage({ onNavigate }: HomePageProps) {
   const [bookingService, setBookingService] = useState<string | null>(null);
-
-  const services = [
-    {
-      icon: Sparkles,
-      title: 'Cleaner',
-      description: 'Professional cleaning services for homes and offices'
-    },
-    {
-      icon: Car,
-      title: 'Driver',
-      description: 'Experienced and reliable drivers for personal or business use'
-    },
-    {
-      icon: Zap,
-      title: 'Electrician',
-      description: 'Licensed electricians for installations and repairs'
-    },
-    {
-      icon: Wrench,
-      title: 'Plumber',
-      description: 'Expert plumbing services for all your needs'
-    },
-    {
-      icon: Hammer,
-      title: 'Carpenter',
-      description: 'Skilled carpenters for furniture and woodwork'
-    },
-    {
-      icon: Settings,
-      title: 'Repair Technician',
-      description: 'Professional repair services for various equipment'
-    },
-    {
-      icon: ChefHat,
-      title: 'Cook / Chef',
-      description: 'Personal chefs and professional cooks'
-    },
-    {
-      icon: GraduationCap,
-      title: 'Tutor',
-      description: 'Qualified tutors and instructors for all subjects'
-    }
-  ];
+  const { services } = useServiceCatalog();
+  const serviceAreaContent = useServiceAreaContent();
 
   const howItWorks = [
     {
@@ -112,121 +64,93 @@ export default function HomePage({ onNavigate }: HomePageProps) {
 
   return (
     <div className="min-h-screen">
-      <section className="bg-gradient-to-br from-primary-600 via-primary-50 to-secondary-50 py-24 md:py-32 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-secondary-200 rounded-full mix-blend-multiply filter blur-3xl opacity-20 -mr-32 -mt-32"></div>
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-primary-200 rounded-full mix-blend-multiply filter blur-3xl opacity-20 -ml-32 -mb-32"></div>
-        <div className="container mx-auto px-4 relative">
-          <div className="max-w-4xl mx-auto text-center">
-            <div className="inline-block bg-primary-100 text-primary-700 px-4 py-2 rounded-full text-sm font-semibold mb-6">
-              Trusted by 50,000+ Customers
-            </div>
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-neutral-900 mb-6 leading-tight">
-              Trusted Home & Business Services at Your Fingertips
-            </h1>
-            <p className="text-lg md:text-xl text-neutral-700 mb-10 leading-relaxed max-w-2xl mx-auto">
-              Connect with verified, skilled professionals across Northern Nigeria. From cleaners to electricians, find reliable help for your home or business.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={() => setBookingService('Professional Cleaner')}
-                className="bg-gradient-to-r from-primary-600 to-primary-700 text-white px-8 py-4 rounded-xl text-lg font-semibold hover:shadow-lg transition-all transform hover:scale-105 shadow-md"
-              >
-                Book a Service
-              </button>
-              <button
-                onClick={() => onNavigate('provider')}
-                className="bg-white text-secondary-600 border-2 border-secondary-600 px-8 py-4 rounded-xl text-lg font-semibold hover:bg-secondary-50 transition-all transform hover:scale-105"
-              >
-                Become a Provider
-              </button>
-            </div>
-          </div>
-        </div>
+      <section className="relative isolate overflow-hidden bg-primary-950 text-white">
+        <ProfessionalSlider onBook={setBookingService} onJoin={() => onNavigate('provider')} />
       </section>
 
-      <section className="py-20 bg-white">
+      <section className="py-20 bg-white sm:py-24">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold text-neutral-900 mb-4">Our Services</h2>
-            <p className="text-lg text-neutral-600 max-w-2xl mx-auto">
-              From household help to business support, we've got you covered with verified professionals
-            </p>
+          <div className="mb-12 flex flex-col gap-4 sm:mb-14 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Thoughtful help, all in one place</p>
+              <h2 className="text-3xl font-extrabold tracking-tight text-neutral-900 sm:text-4xl">What can we help with?</h2>
+              <p className="mt-3 text-base leading-7 text-neutral-600">
+                From household help to business support, find the right professional for the work ahead.
+              </p>
+            </div>
+            <button onClick={() => onNavigate('services')} className="inline-flex items-center gap-2 self-start rounded-lg px-1 py-2 text-sm font-bold text-primary-700 transition-colors hover:text-primary-900 sm:self-auto">
+              See all services <ArrowRight size={16} />
+            </button>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {services.map((service, index) => (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+            {services.map(service => (
               <ServiceCard
-                key={index}
+                key={service.id || service.name}
                 icon={service.icon}
-                title={service.title}
+                title={service.name}
                 description={service.description}
                 onClick={() => onNavigate('services')}
               />
             ))}
           </div>
-          <div className="text-center mt-12">
-            <button
-              onClick={() => onNavigate('services')}
-              className="text-primary-600 font-bold hover:text-primary-700 transition-colors text-lg"
-            >
-              Explore all 8 services →
-            </button>
-          </div>
         </div>
       </section>
 
-      <section className="py-20 bg-gradient-to-b from-neutral-50 to-white">
+      <section className="py-20 bg-[#f5f8f4] sm:py-24">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold text-neutral-900 mb-4">How It Works</h2>
-            <p className="text-lg text-neutral-600 max-w-2xl mx-auto">
+          <div className="text-center mb-12 sm:mb-16">
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Simple from the start</p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 mb-4">A smoother way to find help</h2>
+            <p className="text-base leading-7 text-neutral-600 max-w-2xl mx-auto">
               Getting the help you need is simple and straightforward
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
             {howItWorks.map((item, index) => (
-              <div key={index} className="text-center relative">
+              <div key={index} className="text-left relative rounded-2xl border border-neutral-100 bg-white p-6 shadow-[0_5px_24px_rgba(15,61,44,0.045)] sm:p-7">
                 {index < howItWorks.length - 1 && (
-                  <div className="hidden lg:block absolute top-8 left-1/2 w-1/2 h-1 bg-gradient-to-r from-primary-300 to-transparent"></div>
+                  <div className="hidden lg:block absolute top-11 -right-3 z-10 h-px w-6 bg-primary-200"></div>
                 )}
-                <div className="bg-gradient-to-br from-primary-500 to-primary-600 text-white w-20 h-20 rounded-full flex items-center justify-center text-3xl font-bold mx-auto mb-6 shadow-lg relative z-10">
+                <div className="bg-primary-50 text-primary-700 w-11 h-11 rounded-xl flex items-center justify-center text-sm font-extrabold mb-5 relative z-10">
                   {item.step}
                 </div>
-                <h3 className="text-xl font-bold text-neutral-900 mb-3">{item.title}</h3>
-                <p className="text-neutral-600 leading-relaxed">{item.description}</p>
+                <h3 className="text-lg font-bold text-neutral-900 mb-2">{item.title}</h3>
+                <p className="text-sm text-neutral-600 leading-relaxed">{item.description}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="py-20 bg-white">
+      <section className="py-20 bg-white sm:py-24">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold text-neutral-900 mb-4">Why Choose Us</h2>
-            <p className="text-lg text-neutral-600">We prioritize your safety, convenience, and peace of mind</p>
+          <div className="text-center mb-12 sm:mb-16">
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Care in every connection</p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 mb-4">Help you can feel good about</h2>
+            <p className="text-base text-neutral-600">A thoughtful experience for the people who need help and the people who provide it.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            <div className="bg-gradient-to-br from-secondary-50 to-white rounded-2xl p-8 shadow-md hover:shadow-xl transition-all border border-secondary-100">
-              <div className="bg-gradient-to-br from-secondary-400 to-secondary-600 w-24 h-24 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg">
-                <Shield size={48} className="text-white" />
+            <div className="bg-[#fbfcfa] rounded-2xl p-7 sm:p-8 shadow-[0_5px_24px_rgba(15,61,44,0.05)] hover:shadow-[0_16px_40px_rgba(15,61,44,0.1)] transition-all border border-neutral-100">
+              <div className="bg-primary-50 w-14 h-14 rounded-2xl flex items-center justify-center mb-6">
+                <Shield size={26} className="text-primary-700" />
               </div>
               <h3 className="text-2xl font-bold text-neutral-900 mb-3">Verified Workers</h3>
               <p className="text-neutral-600 leading-relaxed">
                 All service providers are thoroughly verified and background-checked for your peace of mind
               </p>
             </div>
-            <div className="bg-gradient-to-br from-primary-50 to-white rounded-2xl p-8 shadow-md hover:shadow-xl transition-all border border-primary-100">
-              <div className="bg-gradient-to-br from-primary-400 to-primary-600 w-24 h-24 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg">
-                <Clock size={48} className="text-white" />
+            <div className="bg-[#fbfcfa] rounded-2xl p-7 sm:p-8 shadow-[0_5px_24px_rgba(15,61,44,0.05)] hover:shadow-[0_16px_40px_rgba(15,61,44,0.1)] transition-all border border-neutral-100">
+              <div className="bg-secondary-50 w-14 h-14 rounded-2xl flex items-center justify-center mb-6">
+                <Clock size={26} className="text-secondary-600" />
               </div>
               <h3 className="text-2xl font-bold text-neutral-900 mb-3">Real-Time Tracking</h3>
               <p className="text-neutral-600 leading-relaxed">
                 Track your service requests and stay updated every step of the way with live notifications
               </p>
             </div>
-            <div className="bg-gradient-to-br from-secondary-50 to-white rounded-2xl p-8 shadow-md hover:shadow-xl transition-all border border-secondary-100">
-              <div className="bg-gradient-to-br from-secondary-400 to-secondary-600 w-24 h-24 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg">
-                <Users size={48} className="text-white" />
+            <div className="bg-[#fbfcfa] rounded-2xl p-7 sm:p-8 shadow-[0_5px_24px_rgba(15,61,44,0.05)] hover:shadow-[0_16px_40px_rgba(15,61,44,0.1)] transition-all border border-neutral-100">
+              <div className="bg-primary-50 w-14 h-14 rounded-2xl flex items-center justify-center mb-6">
+                <Users size={26} className="text-primary-700" />
               </div>
               <h3 className="text-2xl font-bold text-neutral-900 mb-3">Trusted Community</h3>
               <p className="text-neutral-600 leading-relaxed">
@@ -237,24 +161,31 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      <section className="py-20 bg-gradient-to-b from-neutral-50 to-white">
+      <section className="py-20 bg-[#f5f8f4] sm:py-24">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-bold text-neutral-900 mb-4">What Our Customers Say</h2>
-            <p className="text-lg text-neutral-600">Real experiences from real customers</p>
+          <div className="text-center mb-12 sm:mb-14">
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-primary-700">Good people make a difference</p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 mb-4">Stories from our community</h2>
+            <p className="text-base text-neutral-600">Experiences shared by customers across the region.</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5">
             {testimonials.map((testimonial, index) => (
-              <div key={index} className="bg-white rounded-2xl shadow-md hover:shadow-lg transition-all p-8 border border-neutral-100">
-                <div className="flex mb-4 space-x-1">
-                  {[...Array(testimonial.rating)].map((_, i) => (
-                    <Star key={i} size={20} className="text-secondary-400 fill-current" />
-                  ))}
+              <div key={index} className="flex flex-col rounded-2xl border border-neutral-100 bg-white p-6 shadow-[0_5px_24px_rgba(15,61,44,0.045)] transition-all hover:-translate-y-1 hover:shadow-[0_16px_40px_rgba(15,61,44,0.1)] sm:p-7">
+                <div className="mb-5 flex items-center justify-between">
+                  <div className="flex space-x-1" aria-label={`${testimonial.rating} out of 5 stars`}>
+                    {[...Array(testimonial.rating)].map((_, i) => (
+                      <Star key={i} size={16} className="text-secondary-500 fill-current" />
+                    ))}
+                  </div>
+                  <span aria-hidden="true" className="text-4xl leading-none text-primary-100">“</span>
                 </div>
-                <p className="text-neutral-700 mb-6 leading-relaxed italic">"{testimonial.content}"</p>
-                <div className="pt-4 border-t border-neutral-100">
-                  <p className="font-bold text-neutral-900">{testimonial.name}</p>
-                  <p className="text-sm text-primary-600 font-medium">{testimonial.role}</p>
+                <p className="flex-1 text-[15px] leading-7 text-neutral-700">{testimonial.content}</p>
+                <div className="mt-6 flex items-center gap-3 border-t border-neutral-100 pt-5">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-50 text-sm font-extrabold text-primary-700">{testimonial.name.split(' ').map(part => part[0]).slice(0, 2).join('')}</div>
+                  <div>
+                    <p className="text-sm font-bold text-neutral-900">{testimonial.name}</p>
+                    <p className="mt-0.5 text-xs font-medium text-primary-700">{testimonial.role}</p>
+                  </div>
                 </div>
               </div>
             ))}
@@ -262,40 +193,33 @@ export default function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      <section className="py-24 bg-gradient-to-br from-primary-600 via-primary-700 to-secondary-600 text-white relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-white rounded-full mix-blend-multiply filter blur-3xl opacity-10 -mr-48 -mt-48"></div>
-        <div className="container mx-auto px-4 relative">
-          <div className="max-w-4xl mx-auto text-center">
-            <div className="bg-white/20 backdrop-blur-sm w-24 h-24 rounded-3xl flex items-center justify-center mx-auto mb-8">
-              <Smartphone size={56} className="text-white" />
-            </div>
-            <h2 className="text-4xl md:text-5xl font-bold mb-6">Download Our Mobile App</h2>
-            <p className="text-xl mb-10 leading-relaxed opacity-95">
-              Get the full experience on your mobile device. Book services, track progress, and manage everything seamlessly on the go.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button className="bg-white text-primary-600 px-8 py-4 rounded-xl font-bold hover:shadow-lg transition-all transform hover:scale-105 flex items-center justify-center space-x-2">
-                <span>Download on Google Play</span>
-              </button>
-              <button className="bg-white/20 text-white border-2 border-white px-8 py-4 rounded-xl font-bold hover:bg-white/30 transition-all transform hover:scale-105 flex items-center justify-center space-x-2">
-                <span>Download on App Store</span>
-              </button>
+      <section className="bg-white py-16 sm:py-20">
+        <div className="container mx-auto px-4">
+          <div className="relative isolate overflow-hidden rounded-[2rem] bg-primary-900 px-6 py-12 text-white shadow-[0_25px_70px_rgba(9,42,30,0.18)] sm:px-12 sm:py-16">
+            <div aria-hidden="true" className="absolute -right-16 -top-36 -z-10 h-96 w-96 rounded-full border border-white/10"></div>
+            <div aria-hidden="true" className="absolute -right-4 -top-24 -z-10 h-72 w-72 rounded-full border border-white/10"></div>
+            <div className="absolute bottom-0 right-0 -z-10 h-48 w-48 rounded-full bg-secondary-500/20 blur-3xl"></div>
+            <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+              <div className="max-w-2xl">
+                <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-secondary-300"><Smartphone size={23} /></div>
+                <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-primary-200">Your next step is simple</p>
+                <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Let’s get the right help on the job.</h2>
+                <p className="mt-4 max-w-xl text-sm leading-7 text-primary-100/80 sm:text-base">Tell us what you need, or connect with us as a skilled professional. We’ll help you take it from there.</p>
+              </div>
+              <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row lg:flex-col xl:flex-row">
+                <button onClick={() => setBookingService('Professional Cleaner')} className="inline-flex items-center justify-center gap-2 rounded-xl bg-secondary-500 px-5 py-3.5 text-sm font-bold text-white transition-all hover:bg-secondary-400">
+                  Book a service <ArrowRight size={16} />
+                </button>
+                <button onClick={() => onNavigate('provider')} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3.5 text-sm font-bold text-white transition-all hover:bg-white/10">
+                  Become a provider <ArrowRight size={16} />
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="py-16 bg-neutral-50">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold text-neutral-900 mb-4">Meet Our Team</h2>
-            <p className="text-neutral-600 max-w-2xl mx-auto">
-              Dedicated professionals committed to connecting you with quality services
-            </p>
-          </div>
-          <TeamSlider />
-        </div>
-      </section>
+      <TeamSlider />
 
       <Gallery />
 
@@ -314,17 +238,12 @@ export default function HomePage({ onNavigate }: HomePageProps) {
       <section className="py-16 bg-neutral-50">
         <div className="container mx-auto px-4">
           <div className="max-w-2xl mx-auto text-center">
-            <h2 className="text-3xl md:text-4xl font-bold text-neutral-900 mb-4">Serving Northern Nigeria</h2>
+            <h2 className="text-3xl md:text-4xl font-bold text-neutral-900 mb-4">{serviceAreaContent.heading}</h2>
             <p className="text-neutral-600 mb-6 leading-relaxed">
-              We're proud to serve communities across Northern Nigeria, connecting local talent with opportunities and providing reliable services to households and businesses.
+              {serviceAreaContent.description}
             </p>
             <div className="flex flex-wrap justify-center gap-4 text-neutral-700">
-              <span className="bg-neutral-100 px-4 py-2 rounded-full">Kano</span>
-              <span className="bg-neutral-100 px-4 py-2 rounded-full">Kaduna</span>
-              <span className="bg-neutral-100 px-4 py-2 rounded-full">Zaria</span>
-              <span className="bg-neutral-100 px-4 py-2 rounded-full">Katsina</span>
-              <span className="bg-neutral-100 px-4 py-2 rounded-full">Sokoto</span>
-              <span className="bg-neutral-100 px-4 py-2 rounded-full">Maiduguri</span>
+              {serviceAreaContent.locations.map(location => <span key={location} className="bg-neutral-100 px-4 py-2 rounded-full">{location}</span>)}
             </div>
           </div>
         </div>

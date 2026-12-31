@@ -162,8 +162,19 @@ export default function BusinessBookingsManagement() {
 
   const updateStatus = async (id: string, status: string) => {
     setUpdatingId(id);
-    await supabase.from('business_bookings').update({ status }).eq('id', id);
-    setBookings(prev => prev.map(b => b.id === id ? { ...b, status } : b));
+    setFetchError('');
+    const { data, error } = await supabase
+      .from('business_bookings')
+      .update({ status })
+      .eq('id', id)
+      .select('id')
+      .maybeSingle();
+    if (error || !data) {
+      setFetchError(error?.message || 'The booking status was not changed. Please refresh and try again.');
+    } else {
+      setBookings(prev => prev.map(b => b.id === id ? { ...b, status } : b));
+      setSelectedBooking(prev => prev?.id === id ? { ...prev, status } : prev);
+    }
     setUpdatingId(null);
   };
 
@@ -277,8 +288,7 @@ export default function BusinessBookingsManagement() {
                 <select
                   value={selectedBooking.status}
                   onChange={e => {
-                    updateStatus(selectedBooking.id, e.target.value);
-                    setSelectedBooking(prev => prev ? { ...prev, status: e.target.value } : prev);
+                    void updateStatus(selectedBooking.id, e.target.value);
                   }}
                   className="appearance-none bg-white/20 border border-white/30 text-white text-xs font-semibold px-3 py-1.5 pr-7 rounded-lg focus:outline-none cursor-pointer"
                 >

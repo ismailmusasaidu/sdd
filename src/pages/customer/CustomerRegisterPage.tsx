@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Mail, Lock, Eye, EyeOff, ArrowLeft, User, Phone, MapPin } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, User, Phone, MapPin, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 
 interface CustomerRegisterPageProps {
@@ -9,9 +8,10 @@ interface CustomerRegisterPageProps {
 }
 
 export default function CustomerRegisterPage({ onNavigate }: CustomerRegisterPageProps) {
-  const { signUp } = useAuth();
+  const { signUp, signOut } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -42,34 +42,39 @@ export default function CustomerRegisterPage({ onNavigate }: CustomerRegisterPag
 
     setLoading(true);
 
-    const { error: signUpError } = await signUp(form.email, form.password);
-    if (signUpError) {
-      setError(signUpError.message || 'Registration failed');
-      setLoading(false);
-      return;
-    }
-
-    // Fetch the newly created user
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { error: profileError } = await supabase
-        .from('customer_profiles')
-        .insert([{
-          id: user.id,
-          full_name: form.full_name.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim(),
-          location: form.location.trim(),
-        }]);
-
-      if (profileError) {
-        console.error('Profile creation error:', profileError);
+    try {
+      const { error: signUpError } = await signUp(form.email.trim(), form.password, {
+        account_type: 'customer',
+        full_name: form.full_name.trim(),
+        phone: form.phone.trim(),
+        location: form.location.trim(),
+      });
+      if (signUpError) {
+        setError(signUpError.message || 'Registration failed');
+        return;
       }
-    }
 
-    onNavigate('customer-dashboard');
-    setLoading(false);
+      await signOut();
+      setSuccess(true);
+    } catch {
+      setError('Could not create your account. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
+
+  if (success) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-primary-50 to-green-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-xl">
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-primary-700"><CheckCircle2 size={28} /></div>
+          <h1 className="text-2xl font-bold text-gray-900">Account created</h1>
+          <p className="mt-3 text-sm leading-6 text-gray-600">Your profile is ready. If email confirmation is enabled, confirm your address first, then sign in to request a service.</p>
+          <button onClick={() => onNavigate('customer-login')} className="mt-7 w-full rounded-xl bg-primary-700 px-5 py-3 font-semibold text-white hover:bg-primary-800">Go to sign in</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-primary-50 to-green-50 flex items-center justify-center p-4">

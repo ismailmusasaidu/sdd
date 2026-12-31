@@ -32,8 +32,7 @@ export default function AdminLoginPage({ onLoginSuccess }: AdminLoginPageProps) 
       }
 
       if (data.user) {
-        const isAdmin = data.user.user_metadata?.role === 'admin' ||
-                       data.user.app_metadata?.role === 'admin';
+        const isAdmin = data.user.app_metadata?.role === 'admin';
 
         if (!isAdmin) {
           await supabase.auth.signOut();

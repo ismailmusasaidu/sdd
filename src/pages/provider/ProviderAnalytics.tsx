@@ -682,7 +682,7 @@ export default function ProviderAnalytics({ providerId }: Props) {
               </div>
               {/* profile badge */}
               <div className="mt-5 pt-4 border-t border-gray-100 flex items-center gap-2">
-                <div className={`w-2 h-2 rounded-full ${profile?.status === 'verified' ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                <div className={`w-2 h-2 rounded-full ${profile?.status === 'approved' || profile?.status === 'verified' ? 'bg-emerald-500' : 'bg-amber-400'}`} />
                 <span className="text-xs text-gray-500 capitalize">
                   Account: <span className="font-semibold text-gray-700">{profile?.status || '—'}</span>
                 </span>

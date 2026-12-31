@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, User, Phone, MapPin, Briefcase, Building2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 
 interface AgentRegisterPageProps {
@@ -9,7 +8,7 @@ interface AgentRegisterPageProps {
 }
 
 export default function AgentRegisterPage({ onNavigate }: AgentRegisterPageProps) {
-  const { signUp } = useAuth();
+  const { signUp, signOut } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -44,37 +43,26 @@ export default function AgentRegisterPage({ onNavigate }: AgentRegisterPageProps
 
     setLoading(true);
 
-    const { error: signUpError } = await signUp(form.email, form.password);
-    if (signUpError) {
-      setError(signUpError.message || 'Registration failed');
-      setLoading(false);
-      return;
-    }
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { error: profileError } = await supabase
-        .from('agent_profiles')
-        .insert([{
-          id: user.id,
-          full_name: form.full_name.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim(),
-          location: form.location.trim(),
-          company_name: form.company_name.trim(),
-          status: 'pending',
-        }]);
-
-      if (profileError) {
-        console.error('Agent profile creation error:', profileError);
+    try {
+      const { error: signUpError } = await signUp(form.email.trim(), form.password, {
+        account_type: 'agent',
+        full_name: form.full_name.trim(),
+        phone: form.phone.trim(),
+        location: form.location.trim(),
+        company_name: form.company_name.trim(),
+      });
+      if (signUpError) {
+        setError(signUpError.message || 'Registration failed');
+        return;
       }
 
-      // Sign out immediately — must wait for approval
-      await supabase.auth.signOut();
+      await signOut();
+      setSuccess(true);
+    } catch {
+      setError('Could not create your account. Please try again.');
+    } finally {
+      setLoading(false);
     }
-
-    setSuccess(true);
-    setLoading(false);
   };
 
   if (success) {
@@ -96,7 +84,7 @@ export default function AgentRegisterPage({ onNavigate }: AgentRegisterPageProps
                 <h2 className="text-lg font-bold text-gray-900 mb-2">Pending Admin Approval</h2>
                 <p className="text-gray-600 text-sm leading-relaxed">
                   Your agent account has been created and is awaiting review by our admin team.
-                  You'll be able to log in once your application is approved.
+                  You'll be able to log in once your application is approved. If email confirmation is enabled, confirm your address first.
                 </p>
               </div>
               <div className="text-sm text-gray-500 space-y-1">

@@ -1,24 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, CheckCircle, Calendar, MapPin, Phone, Mail, User, ChevronDown } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useServiceCatalog } from '../hooks/useServiceCatalog';
 
 interface BookingModalProps {
   serviceTitle: string;
   onClose: () => void;
 }
 
-const serviceTypes = [
-  'Professional Cleaner',
-  'Professional Driver',
-  'Licensed Electrician',
-  'Expert Plumber',
-  'Carpenter / Woodwork Specialist',
-  'Repair Technician',
-  'Cook / Personal Chef',
-  'Professional Tutor / Instructor',
-];
-
 export default function BookingModal({ serviceTitle, onClose }: BookingModalProps) {
+  const { services, loading: servicesLoading } = useServiceCatalog();
   const [step, setStep] = useState<'form' | 'success'>('form');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -33,6 +24,12 @@ export default function BookingModal({ serviceTitle, onClose }: BookingModalProp
     preferred_date: '',
     description: '',
   });
+  const serviceTypes = services.map(service => service.name);
+
+  useEffect(() => {
+    if (servicesLoading || serviceTypes.includes(form.service_type)) return;
+    set('service_type', serviceTypes[0] || '');
+  }, [servicesLoading, services, form.service_type]);
 
   const set = (field: string, value: string) =>
     setForm(prev => ({ ...prev, [field]: value }));
@@ -127,6 +124,7 @@ export default function BookingModal({ serviceTitle, onClose }: BookingModalProp
                     required
                     className="w-full appearance-none px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 bg-white pr-8 text-gray-900"
                   >
+                    <option value="" disabled>Select a service</option>
                     {serviceTypes.map(s => (
                       <option key={s} value={s}>{s}</option>
                     ))}

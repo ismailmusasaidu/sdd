@@ -2,14 +2,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   LayoutDashboard, PlusCircle, User, LogOut, Menu, X,
   Clock, CheckCircle, XCircle, Phone, MapPin, Calendar,
-  Briefcase, AlertTriangle, CalendarCheck, ChevronRight,
+  AlertTriangle, CalendarCheck, ChevronRight,
   Building2, Search, Filter, Trash2, ChevronDown,
-  ListChecks, Package, Mail, BarChart2, MessageSquare, Send, Bell,
+  ListChecks, Package, Mail, BarChart2, Send, Bell,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 import AgentAnalytics from './AgentAnalytics';
+import { useServiceCatalog } from '../../hooks/useServiceCatalog';
 
 interface AgentDashboardPageProps {
   onNavigate: (page: string) => void;
@@ -123,6 +124,8 @@ function groupIntoBatches(bookings: AgentBooking[]): BookingBatch[] {
 }
 
 export default function AgentDashboardPage({ onNavigate }: AgentDashboardPageProps) {
+  const { services: catalogServices, loading: catalogLoading } = useServiceCatalog();
+  const serviceOptions = catalogServices.map(service => service.name);
   const { user, signOut } = useAuth();
   const [tab, setTab] = useState<Tab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -141,6 +144,12 @@ export default function AgentDashboardPage({ onNavigate }: AgentDashboardPagePro
 
   // Per-service items
   const [services, setServices] = useState<ServiceItem[]>([newServiceItem()]);
+  useEffect(() => {
+    if (catalogLoading) return;
+    setServices(current => current.map(service => serviceOptions.includes(service.service_type)
+      ? service
+      : { ...service, service_type: serviceOptions[0] || '' }));
+  }, [catalogLoading, catalogServices]);
 
   const [reqSubmitting, setReqSubmitting] = useState(false);
   const [reqSuccess, setReqSuccess] = useState(false);
@@ -462,7 +471,7 @@ export default function AgentDashboardPage({ onNavigate }: AgentDashboardPagePro
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
+    <div className="portal-dashboard flex h-screen bg-slate-50 overflow-hidden">
       {sidebarOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm lg:hidden z-40" onClick={() => setSidebarOpen(false)} />
       )}
@@ -528,11 +537,20 @@ export default function AgentDashboardPage({ onNavigate }: AgentDashboardPagePro
 
       {/* Main */}
       <main className="flex-1 flex flex-col overflow-hidden">
-        <div className="bg-white border-b border-slate-200 p-4 flex items-center justify-between lg:hidden">
-          <Logo size="sm" variant="icon-only" />
-          <button onClick={() => setSidebarOpen(true)} className="text-slate-600 p-1">
-            <Menu size={24} />
-          </button>
+        <div className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3 lg:hidden">
+          <div className="flex min-w-0 items-center gap-3">
+            <Logo size="sm" variant="icon-only" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-slate-900">{navItems.find(n => n.id === tab)?.label}</p>
+              <p className="truncate text-[11px] text-slate-500">Agent dashboard</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button onClick={() => setTab('request')} aria-label="New service request" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary-700 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-primary-800"><PlusCircle size={15} /><span>New</span></button>
+            <button onClick={() => setSidebarOpen(true)} aria-label="Open navigation menu" className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50">
+              <Menu size={20} />
+            </button>
+          </div>
         </div>
 
         <div className="hidden lg:flex items-center justify-between bg-white border-b border-slate-200 px-6 py-4">
@@ -553,12 +571,22 @@ export default function AgentDashboardPage({ onNavigate }: AgentDashboardPagePro
           {/* ── OVERVIEW ── */}
           {tab === 'overview' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Welcome, {profile?.full_name?.split(' ')[0]}!</h1>
-                <p className="text-gray-500 mt-1 text-sm">Here's a summary of your agent activity.</p>
+              <div className="dashboard-welcome relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-primary-900 via-primary-800 to-primary-600 px-5 py-6 text-white shadow-lg sm:px-7 sm:py-8">
+                <div aria-hidden="true" className="absolute -right-10 -top-20 -z-10 h-56 w-56 rounded-full border border-white/10" />
+                <div className="absolute -bottom-16 right-20 -z-10 h-40 w-40 rounded-full bg-secondary-500/20 blur-3xl" />
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary-100/80">Agent dashboard</p>
+                    <h1 className="mt-2 text-2xl font-extrabold text-white sm:text-3xl">Welcome, {profile?.full_name?.split(' ')[0]}!</h1>
+                    <p className="mt-2 text-sm leading-6 text-white/75 sm:text-base">Here's a summary of your agent activity.</p>
+                  </div>
+                  <button onClick={() => setTab('request')} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-white px-4 py-3 text-sm font-bold text-primary-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-primary-50 sm:self-auto">
+                    <PlusCircle size={17} /> New request
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
                 {[
                   { label: 'Submissions',  value: stats.total,     color: 'from-primary-500 to-primary-600',     icon: Package },
                   { label: 'Active',       value: stats.active,    color: 'from-secondary-500 to-secondary-600', icon: Clock },
@@ -953,9 +981,11 @@ export default function AgentDashboardPage({ onNavigate }: AgentDashboardPagePro
                               <select
                                 value={svc.service_type}
                                 onChange={e => updateService(svc.id, 'service_type', e.target.value)}
+                                required
                                 className="w-full appearance-none px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:border-primary-500 bg-white pr-8 text-sm"
                               >
-                                {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+                                {serviceOptions.length === 0 && <option value="" disabled>No services currently listed</option>}
+                                {serviceOptions.map(s => <option key={s} value={s}>{s}</option>)}
                               </select>
                               <ChevronDown size={14} className="absolute right-3 top-3 text-gray-400 pointer-events-none" />
                             </div>

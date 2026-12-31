@@ -1,13 +1,14 @@
 import { useState, FormEvent } from 'react';
 import { LogIn, Mail, Lock, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 
 interface ProviderLoginPageProps {
   onNavigate: (page: string) => void;
 }
 
 export default function ProviderLoginPage({ onNavigate }: ProviderLoginPageProps) {
-  const { signIn } = useAuth();
+  const { signIn, signOut } = useAuth();
   const [formData, setFormData] = useState({
     email: '',
     password: ''
@@ -32,13 +33,38 @@ export default function ProviderLoginPage({ onNavigate }: ProviderLoginPageProps
 
       if (signInError) {
         setError(signInError.message);
-        setIsSubmitting(false);
+        return;
+      }
+
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        await signOut();
+        setError('Could not verify your account. Please sign in again.');
+        return;
+      }
+
+      const { data: provider, error: profileError } = await supabase
+        .from('provider_profiles')
+        .select('status')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (profileError || !provider) {
+        await signOut();
+        setError(profileError?.message || 'No provider account is linked to this email. Please register first.');
+        return;
+      }
+
+      if (provider.status === 'suspended') {
+        await signOut();
+        setError('This provider account is currently suspended. Please contact support.');
         return;
       }
 
       onNavigate('provider-dashboard');
-    } catch (err) {
+    } catch {
       setError('An unexpected error occurred');
+    } finally {
       setIsSubmitting(false);
     }
   };

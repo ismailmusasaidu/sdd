@@ -42,8 +42,7 @@ function App() {
     try {
       const { data } = await supabase.auth.getUser();
       if (data.user) {
-        const isAdmin = data.user.user_metadata?.role === 'admin' ||
-                       data.user.app_metadata?.role === 'admin';
+        const isAdmin = data.user.app_metadata?.role === 'admin';
         setAdminLoggedIn(isAdmin);
       }
     } catch (err) {

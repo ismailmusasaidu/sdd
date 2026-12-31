@@ -54,6 +54,14 @@ interface Message {
   created_at: string;
 }
 
+interface AvailabilityWindow {
+  id: string;
+  day_of_week: string;
+  start_time: string;
+  end_time: string;
+  is_available: boolean;
+}
+
 export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardPageProps) {
   const { user, signOut } = useAuth();
   const [profile, setProfile] = useState<ProviderProfile | null>(null);
@@ -73,6 +81,16 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'analytics'>('dashboard');
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [profileForm, setProfileForm] = useState({ full_name: '', phone: '', service_category: '', experience_years: '0', location: '', bio: '' });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [availability, setAvailability] = useState<AvailabilityWindow[]>([]);
+  const [showAvailabilityModal, setShowAvailabilityModal] = useState(false);
+  const [availabilityDay, setAvailabilityDay] = useState('Monday');
+  const [availabilityStart, setAvailabilityStart] = useState('09:00');
+  const [availabilityEnd, setAvailabilityEnd] = useState('17:00');
+  const [availabilityError, setAvailabilityError] = useState('');
 
   useEffect(() => {
     if (!user) {
@@ -84,6 +102,7 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
     loadDocuments();
     loadMessages();
     loadJobs();
+    loadAvailability();
   }, [user]);
 
   useEffect(() => {
@@ -105,6 +124,16 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
       }
 
       setProfile(data);
+      if (data) {
+        setProfileForm({
+          full_name: data.full_name || '',
+          phone: data.phone || '',
+          service_category: data.service_category || '',
+          experience_years: String(data.experience_years ?? 0),
+          location: data.location || '',
+          bio: data.bio || '',
+        });
+      }
       setLoading(false);
     } catch (err) {
       setError('An unexpected error occurred');
@@ -185,6 +214,95 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
     }
   };
 
+  const loadAvailability = async () => {
+    if (!user?.id) return;
+    const { data, error: fetchError } = await supabase
+      .from('provider_availability')
+      .select('id, day_of_week, start_time, end_time, is_available')
+      .eq('provider_id', user.id)
+      .order('day_of_week')
+      .order('start_time');
+    if (fetchError) setAvailabilityError(fetchError.message);
+    else setAvailability(data || []);
+  };
+
+  const saveProviderProfile = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user?.id) return;
+    setProfileSaving(true);
+    setProfileError('');
+    const years = Number(profileForm.experience_years);
+    if (!Number.isInteger(years) || years < 0 || years > 60) {
+      setProfileError('Enter an experience value from 0 to 60 years.');
+      setProfileSaving(false);
+      return;
+    }
+    const { data, error: updateError } = await supabase
+      .from('provider_profiles')
+      .update({
+        full_name: profileForm.full_name.trim(),
+        phone: profileForm.phone.trim(),
+        service_category: profileForm.service_category,
+        experience_years: years,
+        location: profileForm.location.trim(),
+        bio: profileForm.bio.trim(),
+      })
+      .eq('id', user.id)
+      .select('*')
+      .maybeSingle();
+    if (updateError || !data) {
+      setProfileError(updateError?.message || 'Your profile was not updated. Please try again.');
+    } else {
+      setProfile(data);
+      setShowProfileEditor(false);
+    }
+    setProfileSaving(false);
+  };
+
+  const addAvailability = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user?.id) return;
+    setAvailabilityError('');
+    if (availabilityStart >= availabilityEnd) {
+      setAvailabilityError('End time must be later than start time.');
+      return;
+    }
+    const { error: insertError } = await supabase.from('provider_availability').insert({
+      provider_id: user.id,
+      day_of_week: availabilityDay,
+      start_time: availabilityStart,
+      end_time: availabilityEnd,
+      is_available: true,
+    });
+    if (insertError) {
+      setAvailabilityError(insertError.message);
+      return;
+    }
+    await loadAvailability();
+  };
+
+  const toggleAvailability = async (window: AvailabilityWindow) => {
+    if (!user?.id) return;
+    const { error: updateError } = await supabase
+      .from('provider_availability')
+      .update({ is_available: !window.is_available })
+      .eq('id', window.id)
+      .eq('provider_id', user.id);
+    if (updateError) setAvailabilityError(updateError.message);
+    else setAvailability(prev => prev.map(item => item.id === window.id ? { ...item, is_available: !item.is_available } : item));
+  };
+
+  const deleteAvailability = async (window: AvailabilityWindow) => {
+    if (!user?.id || !confirm(`Remove ${window.day_of_week} ${window.start_time.slice(0, 5)}–${window.end_time.slice(0, 5)}?`)) return;
+    const { error: deleteError } = await supabase
+      .from('provider_availability')
+      .delete()
+      .eq('id', window.id)
+      .eq('provider_id', user.id);
+    if (deleteError) setAvailabilityError(deleteError.message);
+    else setAvailability(prev => prev.filter(item => item.id !== window.id));
+  };
+
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file || !user?.id) return;
@@ -217,16 +335,12 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
 
       if (storageError) throw new Error(`Storage error: ${storageError.message}`);
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('provider-documents')
-        .getPublicUrl(fileName);
-
       const { error: insertError } = await supabase
         .from('provider_documents')
         .insert({
           provider_id: user.id,
           document_type: documentType,
-          file_url: publicUrl,
+          file_url: fileName,
           file_name: file.name,
         });
 
@@ -284,6 +398,7 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
 
   const getStatusBadge = (status: string) => {
     switch (status) {
+      case 'approved':
       case 'verified':
         return (
           <span className="inline-flex items-center space-x-1 bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-semibold">
@@ -340,7 +455,7 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="portal-dashboard min-h-screen bg-gray-50">
       <div className="bg-gradient-to-r from-primary-600 to-green-600 text-white py-8">
         <div className="container mx-auto px-4">
           <div className="flex justify-between items-start">
@@ -431,7 +546,7 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
           <div className="bg-white rounded-xl shadow-lg p-8">
             <div className="flex justify-between items-start mb-6">
               <h2 className="text-2xl font-bold text-gray-900">Profile Information</h2>
-              <button className="flex items-center space-x-2 text-primary-600 hover:text-primary-700">
+              <button onClick={() => { setProfileError(''); setShowProfileEditor(true); }} className="flex items-center space-x-2 text-primary-600 hover:text-primary-700">
                 <Edit size={20} />
                 <span>Edit</span>
               </button>
@@ -505,8 +620,9 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
                 <span>View Available Jobs ({jobs.length})</span>
                 <ClipboardList size={20} />
               </button>
-              <button className="w-full bg-green-50 text-green-700 px-6 py-4 rounded-lg font-semibold hover:bg-green-100 transition-colors text-left">
+              <button onClick={() => { setAvailabilityError(''); setShowAvailabilityModal(true); }} className="w-full bg-green-50 text-green-700 px-6 py-4 rounded-lg font-semibold hover:bg-green-100 transition-colors text-left flex items-center justify-between">
                 Manage Availability
+                <Calendar size={20} />
               </button>
               <button
                 onClick={() => setShowDocumentModal(true)}
@@ -522,8 +638,9 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
                 <span>Messages ({messages.length})</span>
                 <MessageSquare size={20} />
               </button>
-              <button className="w-full bg-gray-50 text-gray-700 px-6 py-4 rounded-lg font-semibold hover:bg-gray-100 transition-colors text-left">
-                View Earnings
+              <button onClick={() => setActiveTab('analytics')} className="w-full bg-gray-50 text-gray-700 px-6 py-4 rounded-lg font-semibold hover:bg-gray-100 transition-colors text-left flex items-center justify-between">
+                View Performance
+                <TrendingUp size={20} />
               </button>
             </div>
 
@@ -536,7 +653,7 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
               </div>
             )}
 
-            {profile.status === 'verified' && (
+            {(profile.status === 'approved' || profile.status === 'verified') && (
               <div className="mt-6 bg-green-50 border border-green-200 rounded-lg p-4">
                 <p className="text-green-800 font-semibold mb-2">Account Verified!</p>
                 <p className="text-green-700 text-sm">
@@ -557,6 +674,88 @@ export default function ProviderDashboardPage({ onNavigate }: ProviderDashboardP
         </div>
         </>)}
       </div>
+
+      {showProfileEditor && profile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form onSubmit={saveProviderProfile} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Edit your profile</h2>
+                <p className="mt-1 text-sm text-gray-500">Keep your contact details and professional information up to date.</p>
+              </div>
+              <button type="button" onClick={() => setShowProfileEditor(false)} aria-label="Close profile editor" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"><X size={20} /></button>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-gray-700">Full name
+                <input required value={profileForm.full_name} onChange={e => setProfileForm(prev => ({ ...prev, full_name: e.target.value }))} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal" />
+              </label>
+              <label className="text-sm font-semibold text-gray-700">Phone
+                <input required value={profileForm.phone} onChange={e => setProfileForm(prev => ({ ...prev, phone: e.target.value }))} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal" />
+              </label>
+              <label className="text-sm font-semibold text-gray-700">Service category
+                <input required value={profileForm.service_category} onChange={e => setProfileForm(prev => ({ ...prev, service_category: e.target.value }))} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal" />
+              </label>
+              <label className="text-sm font-semibold text-gray-700">Years of experience
+                <input type="number" min="0" max="60" required value={profileForm.experience_years} onChange={e => setProfileForm(prev => ({ ...prev, experience_years: e.target.value }))} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal" />
+              </label>
+              <label className="text-sm font-semibold text-gray-700 sm:col-span-2">Location
+                <input required value={profileForm.location} onChange={e => setProfileForm(prev => ({ ...prev, location: e.target.value }))} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal" />
+              </label>
+              <label className="text-sm font-semibold text-gray-700 sm:col-span-2">About your work
+                <textarea rows={4} value={profileForm.bio} onChange={e => setProfileForm(prev => ({ ...prev, bio: e.target.value }))} className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2.5 font-normal" />
+              </label>
+            </div>
+            {profileError && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{profileError}</p>}
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setShowProfileEditor(false)} className="rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancel</button>
+              <button type="submit" disabled={profileSaving} className="rounded-lg bg-primary-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-800 disabled:opacity-60">{profileSaving ? 'Saving…' : 'Save profile'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showAvailabilityModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900">Manage availability</h2>
+                <p className="mt-1 text-sm text-gray-500">Add the times you’re available for new work.</p>
+              </div>
+              <button onClick={() => setShowAvailabilityModal(false)} aria-label="Close availability manager" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"><X size={20} /></button>
+            </div>
+            <form onSubmit={addAvailability} className="grid gap-3 rounded-xl bg-gray-50 p-4 sm:grid-cols-4 sm:items-end">
+              <label className="text-xs font-semibold text-gray-600">Day
+                <select value={availabilityDay} onChange={e => setAvailabilityDay(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2.5 text-sm">
+                  {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(day => <option key={day}>{day}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-gray-600">From
+                <input type="time" required value={availabilityStart} onChange={e => setAvailabilityStart(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-gray-600">Until
+                <input type="time" required value={availabilityEnd} onChange={e => setAvailabilityEnd(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm" />
+              </label>
+              <button type="submit" className="rounded-lg bg-primary-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-primary-800">Add hours</button>
+            </form>
+            {availabilityError && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{availabilityError}</p>}
+            <div className="mt-5 space-y-2">
+              {availability.length === 0 ? <p className="py-8 text-center text-sm text-gray-500">No availability added yet.</p> : availability.map(window => (
+                <div key={window.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 px-4 py-3">
+                  <div>
+                    <p className="font-semibold text-gray-900">{window.day_of_week}</p>
+                    <p className="text-sm text-gray-500">{window.start_time.slice(0, 5)} – {window.end_time.slice(0, 5)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => toggleAvailability(window)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${window.is_available ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{window.is_available ? 'Available' : 'Unavailable'}</button>
+                    <button onClick={() => deleteAvailability(window)} aria-label={`Remove ${window.day_of_week} availability`} className="rounded-lg p-2 text-red-600 hover:bg-red-50"><X size={16} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showJobsModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

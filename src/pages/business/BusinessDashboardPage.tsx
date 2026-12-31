@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  LayoutDashboard, PlusCircle, User, LogOut, Menu, X,
+  LayoutDashboard, PlusCircle, LogOut, Menu, X,
   Clock, CheckCircle, XCircle, Phone, MapPin, Calendar,
   Building2, AlertTriangle, CalendarCheck, ChevronRight,
   Search, Filter, Users, ChevronDown, Pencil, Trash2,
@@ -10,6 +10,7 @@ import BusinessAnalytics from './BusinessAnalytics';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
+import { useServiceCatalog } from '../../hooks/useServiceCatalog';
 
 interface BusinessDashboardPageProps {
   onNavigate: (page: string) => void;
@@ -138,6 +139,8 @@ function groupIntoBatches(bookings: BusinessBooking[]): BookingBatch[] {
 }
 
 export default function BusinessDashboardPage({ onNavigate }: BusinessDashboardPageProps) {
+  const { services: catalogServices, loading: catalogLoading } = useServiceCatalog();
+  const serviceOptions = catalogServices.map(service => service.name);
   const { user, signOut } = useAuth();
   const [tab, setTab] = useState<Tab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -150,6 +153,12 @@ export default function BusinessDashboardPage({ onNavigate }: BusinessDashboardP
 
   // Multi-service request form
   const [services, setServices] = useState<ServiceItem[]>([newServiceItem()]);
+  useEffect(() => {
+    if (catalogLoading) return;
+    setServices(current => current.map(service => serviceOptions.includes(service.service_type)
+      ? service
+      : { ...service, service_type: serviceOptions[0] || '' }));
+  }, [catalogLoading, catalogServices]);
   const [sharedLocation, setSharedLocation] = useState('');
   const [sharedDate, setSharedDate] = useState('');
   const [useSharedLocation, setUseSharedLocation] = useState(true);
@@ -556,7 +565,7 @@ export default function BusinessDashboardPage({ onNavigate }: BusinessDashboardP
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
+    <div className="portal-dashboard flex h-screen bg-slate-50 overflow-hidden">
       {sidebarOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm lg:hidden z-40" onClick={() => setSidebarOpen(false)} />
       )}
@@ -644,9 +653,19 @@ export default function BusinessDashboardPage({ onNavigate }: BusinessDashboardP
           {/* ── OVERVIEW ── */}
           {tab === 'overview' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Welcome, {profile?.company_name}!</h1>
-                <p className="text-gray-500 mt-1 text-sm">Here's your business activity summary.</p>
+              <div className="dashboard-welcome relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-primary-900 via-primary-800 to-primary-600 px-5 py-6 text-white shadow-lg sm:px-7 sm:py-8">
+                <div aria-hidden="true" className="absolute -right-10 -top-20 -z-10 h-56 w-56 rounded-full border border-white/10" />
+                <div className="absolute -bottom-16 right-20 -z-10 h-40 w-40 rounded-full bg-secondary-500/20 blur-3xl" />
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary-100/80">Business dashboard</p>
+                    <h1 className="mt-2 text-2xl font-extrabold text-white sm:text-3xl">Welcome, {profile?.company_name}!</h1>
+                    <p className="mt-2 text-sm leading-6 text-white/75 sm:text-base">Here's your business activity summary.</p>
+                  </div>
+                  <button onClick={() => setTab('request')} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-xl bg-white px-4 py-3 text-sm font-bold text-primary-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-primary-50 sm:self-auto">
+                    <PlusCircle size={17} /> Create request
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -981,9 +1000,10 @@ export default function BusinessDashboardPage({ onNavigate }: BusinessDashboardP
                           <div className="sm:col-span-2">
                             <label className="block text-xs font-semibold text-gray-700 mb-1">Service Type</label>
                             <div className="relative">
-                              <select value={svc.service_type} onChange={e => updateService(svc.id, 'service_type', e.target.value)}
+                              <select value={svc.service_type} onChange={e => updateService(svc.id, 'service_type', e.target.value)} required
                                 className="w-full appearance-none px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:border-primary-500 bg-white pr-8 text-sm">
-                                {SERVICE_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
+                                {serviceOptions.length === 0 && <option value="" disabled>No services currently listed</option>}
+                                {serviceOptions.map(s => <option key={s} value={s}>{s}</option>)}
                               </select>
                               <ChevronDown size={14} className="absolute right-3 top-3 text-gray-400 pointer-events-none" />
                             </div>

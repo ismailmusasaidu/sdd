@@ -105,7 +105,7 @@ export default function Gallery() {
         <div className="text-center mb-16 animate-fade-in">
           <h2 className="text-4xl md:text-5xl font-bold text-neutral-900 mb-4">Portfolio Showcase</h2>
           <p className="text-lg text-neutral-600 max-w-2xl mx-auto">
-            Explore our portfolio of exceptional work across diverse service categories
+            Explore the services our local professionals can help with across home and business.
           </p>
         </div>
 

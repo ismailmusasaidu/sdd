@@ -1,14 +1,15 @@
-import { useState, FormEvent } from 'react';
+import { useEffect, useState, FormEvent } from 'react';
 import { UserPlus, Mail, Lock, User, Phone, MapPin, Briefcase, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../lib/supabase';
+import { useServiceCatalog } from '../../hooks/useServiceCatalog';
 
 interface ProviderRegisterPageProps {
   onNavigate: (page: string) => void;
 }
 
 export default function ProviderRegisterPage({ onNavigate }: ProviderRegisterPageProps) {
-  const { signUp } = useAuth();
+  const { signUp, signOut } = useAuth();
+  const { services, loading: servicesLoading } = useServiceCatalog();
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -24,16 +25,12 @@ export default function ProviderRegisterPage({ onNavigate }: ProviderRegisterPag
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
-  const serviceCategories = [
-    'Cleaner',
-    'Driver',
-    'Electrician',
-    'Plumber',
-    'Carpenter',
-    'Repair Technician',
-    'Cook / Chef',
-    'Tutor'
-  ];
+  useEffect(() => {
+    if (servicesLoading) return;
+    setFormData(current => services.some(service => service.name === current.serviceCategory)
+      ? current
+      : { ...current, serviceCategory: '' });
+  }, [services, servicesLoading]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setFormData({
@@ -60,49 +57,44 @@ export default function ProviderRegisterPage({ onNavigate }: ProviderRegisterPag
     }
 
     try {
-      const { error: signUpError } = await signUp(formData.email, formData.password);
+      const { error: signUpError } = await signUp(formData.email.trim(), formData.password, {
+        account_type: 'provider',
+        full_name: formData.fullName.trim(),
+        phone: formData.phone.trim(),
+        service_category: formData.serviceCategory,
+        experience_years: formData.experienceYears,
+        location: formData.location.trim(),
+        bio: formData.bio.trim(),
+      });
 
       if (signUpError) {
         setError(signUpError.message);
-        setIsSubmitting(false);
         return;
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
-
-      if (user) {
-        const { error: profileError } = await supabase
-          .from('provider_profiles')
-          .insert([
-            {
-              id: user.id,
-              full_name: formData.fullName,
-              email: formData.email,
-              phone: formData.phone,
-              service_category: formData.serviceCategory,
-              experience_years: parseInt(formData.experienceYears) || 0,
-              location: formData.location,
-              bio: formData.bio,
-              status: 'pending'
-            }
-          ]);
-
-        if (profileError) {
-          setError('Failed to create profile: ' + profileError.message);
-          setIsSubmitting(false);
-          return;
-        }
-
-        setSuccess(true);
-        setTimeout(() => {
-          onNavigate('provider-login');
-        }, 2000);
-      }
+      await signOut();
+      setSuccess(true);
     } catch (err) {
       setError('An unexpected error occurred');
+    } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (success) {
+    return (
+      <div className="min-h-screen bg-gray-50 py-12">
+        <div className="container mx-auto px-4">
+          <div className="mx-auto max-w-lg rounded-2xl bg-white p-8 text-center shadow-xl">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-50 text-primary-700"><UserPlus size={26} /></div>
+            <h1 className="text-2xl font-bold text-gray-900">Application submitted</h1>
+            <p className="mt-3 text-sm leading-6 text-gray-600">Your profile is ready for review. If email confirmation is enabled, confirm your address before signing in. We’ll let you know when your application is approved.</p>
+            <button onClick={() => onNavigate('provider-login')} className="mt-7 w-full rounded-xl bg-primary-700 px-5 py-3 font-semibold text-white hover:bg-primary-800">Go to provider sign in</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 py-12">
@@ -210,9 +202,9 @@ export default function ProviderRegisterPage({ onNavigate }: ProviderRegisterPag
                     className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-600 focus:border-transparent appearance-none"
                   >
                     <option value="">Select a service</option>
-                    {serviceCategories.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
+                    {services.map((service) => (
+                      <option key={service.id || service.name} value={service.name}>
+                        {service.name}
                       </option>
                     ))}
                   </select>

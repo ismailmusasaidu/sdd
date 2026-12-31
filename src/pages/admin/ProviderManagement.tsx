@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Check, X, Eye, AlertCircle, Search, SlidersHorizontal, ChevronUp, ChevronDown, RotateCcw } from 'lucide-react';
+import { Check, X, Eye, AlertCircle, Search, SlidersHorizontal, ChevronUp, ChevronDown, RotateCcw, FileText, ExternalLink, Clock } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
 interface Provider {
@@ -14,6 +14,16 @@ interface Provider {
   location: string;
   experience_years: number;
   bio: string;
+  created_at: string;
+}
+
+interface ProviderDocument {
+  id: string;
+  document_type: string;
+  file_url: string;
+  file_name: string;
+  verified: boolean;
+  rejection_reason: string | null;
   created_at: string;
 }
 
@@ -32,6 +42,10 @@ export default function ProviderManagement() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null);
+  const [documents, setDocuments] = useState<ProviderDocument[]>([]);
+  const [documentUrls, setDocumentUrls] = useState<Record<string, string>>({});
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentError, setDocumentError] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(true);
 
   const [search, setSearch] = useState('');
@@ -45,6 +59,68 @@ export default function ProviderManagement() {
   useEffect(() => {
     fetchProviders();
   }, []);
+
+  useEffect(() => {
+    if (!selectedProvider) {
+      setDocuments([]);
+      setDocumentUrls({});
+      setDocumentError('');
+      return;
+    }
+    void loadProviderDocuments(selectedProvider.id);
+  }, [selectedProvider?.id]);
+
+  const loadProviderDocuments = async (providerId: string) => {
+    setDocumentsLoading(true);
+    setDocumentError('');
+    const { data, error } = await supabase
+      .from('provider_documents')
+      .select('id, document_type, file_url, file_name, verified, rejection_reason, created_at')
+      .eq('provider_id', providerId)
+      .order('created_at', { ascending: false });
+    if (error) {
+      setDocumentError(error.message);
+      setDocuments([]);
+      setDocumentsLoading(false);
+      return;
+    }
+    const items = data || [];
+    setDocuments(items);
+    const urlEntries = await Promise.all(items.map(async doc => {
+      const objectPath = getProviderDocumentPath(doc.file_url);
+      const { data: signed, error: urlError } = await supabase.storage
+        .from('provider-documents')
+        .createSignedUrl(objectPath, 600);
+      return [doc.id, urlError ? '' : signed.signedUrl] as const;
+    }));
+    setDocumentUrls(Object.fromEntries(urlEntries));
+    setDocumentsLoading(false);
+  };
+
+  const setDocumentVerification = async (document: ProviderDocument, verified: boolean) => {
+    setDocumentError('');
+    let rejectionReason: string | null = null;
+    if (!verified) {
+      rejectionReason = window.prompt('Reason for rejecting this document:')?.trim() || null;
+      if (!rejectionReason) return;
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error } = await supabase
+      .from('provider_documents')
+      .update({
+        verified,
+        verified_at: verified ? new Date().toISOString() : null,
+        verified_by: verified ? user?.id ?? null : null,
+        rejection_reason: rejectionReason,
+      })
+      .eq('id', document.id)
+      .eq('provider_id', selectedProvider?.id);
+    if (error) {
+      setDocumentError(error.message);
+      return;
+    }
+    setDocuments(prev => prev.map(item => item.id === document.id ? { ...item, verified, rejection_reason: rejectionReason } : item));
+  };
 
   const fetchProviders = async () => {
     setLoading(true);
@@ -157,13 +233,6 @@ export default function ProviderManagement() {
       setSortField(field);
       setSortDir('asc');
     }
-  };
-
-  const SortIcon = ({ field }: { field: SortField }) => {
-    if (sortField !== field) return <ChevronUp size={14} className="text-gray-300" />;
-    return sortDir === 'asc'
-      ? <ChevronUp size={14} className="text-primary-600" />
-      : <ChevronDown size={14} className="text-primary-600" />;
   };
 
   const getStatusColor = (status: string) => {
@@ -468,6 +537,43 @@ export default function ProviderManagement() {
               </div>
             )}
 
+            <div className="mb-6">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-gray-900">Verification documents</h3>
+                <span className="text-xs text-gray-500">{documents.length} uploaded</span>
+              </div>
+              {documentError && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{documentError}</p>}
+              {documentsLoading ? (
+                <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-500">Loading documents…</p>
+              ) : documents.length === 0 ? (
+                <p className="rounded-xl bg-gray-50 p-4 text-sm text-gray-500">No verification documents have been uploaded.</p>
+              ) : (
+                <div className="space-y-2">
+                  {documents.map(document => (
+                    <div key={document.id} className="flex flex-col gap-3 rounded-xl border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700"><FileText size={17} /></div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-gray-900">{document.file_name || document.document_type}</p>
+                          <p className="text-xs capitalize text-gray-500">{document.document_type.replace(/_/g, ' ')} · {new Date(document.created_at).toLocaleDateString()}</p>
+                          <p className={`mt-1 inline-flex items-center gap-1 text-xs font-semibold ${document.verified ? 'text-green-700' : document.rejection_reason ? 'text-red-700' : 'text-amber-700'}`}>
+                            {document.verified ? <Check size={12} /> : <Clock size={12} />}
+                            {document.verified ? 'Verified' : document.rejection_reason ? 'Rejected' : 'Pending review'}
+                          </p>
+                          {document.rejection_reason && <p className="mt-1 text-xs text-red-700">{document.rejection_reason}</p>}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        {documentUrls[document.id] && <a href={documentUrls[document.id]} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><ExternalLink size={13} /> Open</a>}
+                        {!document.verified && <button onClick={() => setDocumentVerification(document, true)} className="rounded-lg bg-green-700 px-2.5 py-2 text-xs font-semibold text-white hover:bg-green-800">Verify</button>}
+                        <button onClick={() => setDocumentVerification(document, false)} className="rounded-lg border border-red-200 px-2.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Reject</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="flex gap-3">
               {selectedProvider.status === 'pending' && (
                 <>
@@ -513,6 +619,12 @@ export default function ProviderManagement() {
       )}
     </div>
   );
+}
+
+function getProviderDocumentPath(value: string) {
+  const marker = '/provider-documents/';
+  const markerIndex = value.indexOf(marker);
+  return markerIndex >= 0 ? decodeURIComponent(value.slice(markerIndex + marker.length).split('?')[0]) : value;
 }
 
 function FilterChip({ label, onRemove }: { label?: string; onRemove: () => void }) {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Mail, Lock, Eye, EyeOff, ArrowLeft, User } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 
 interface CustomerLoginPageProps {
@@ -8,7 +9,7 @@ interface CustomerLoginPageProps {
 }
 
 export default function CustomerLoginPage({ onNavigate }: CustomerLoginPageProps) {
-  const { signIn } = useAuth();
+  const { signIn, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -20,14 +21,34 @@ export default function CustomerLoginPage({ onNavigate }: CustomerLoginPageProps
     setError('');
     setLoading(true);
 
-    const { error: authError } = await signIn(email, password);
-    if (authError) {
-      setError(authError.message || 'Invalid email or password');
+    try {
+      const { error: authError } = await signIn(email.trim(), password);
+      if (authError) {
+        setError(authError.message || 'Invalid email or password');
+        return;
+      }
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        await signOut();
+        setError('Could not verify your account. Please sign in again.');
+        return;
+      }
+      const { data: customer, error: profileError } = await supabase
+        .from('customer_profiles')
+        .select('id')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (profileError || !customer) {
+        await signOut();
+        setError(profileError?.message || 'No customer account is linked to this email. Please register first.');
+        return;
+      }
+      onNavigate('customer-dashboard');
+    } catch {
+      setError('Could not sign in. Please try again.');
+    } finally {
       setLoading(false);
-      return;
     }
-
-    onNavigate('customer-dashboard');
   };
 
   return (

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { LogOut, Users, MessageSquare, CheckSquare, Menu, X, Image, Home, CalendarCheck, Briefcase } from 'lucide-react';
+import { LogOut, Users, UsersRound, MessageSquare, CheckSquare, Menu, X, Image, Home, CalendarCheck, Briefcase, Building2, Images, Wrench, MapPin } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 import ProviderManagement from './ProviderManagement';
@@ -10,27 +10,31 @@ import GalleryManagement from './GalleryManagement';
 import BookingsManagement from './BookingsManagement';
 import AgentManagement from './AgentManagement';
 import BusinessBookingsManagement from './BusinessBookingsManagement';
+import BusinessManagement from './BusinessManagement';
+import HomepageSliderManagement from './HomepageSliderManagement';
+import ServiceManagement from './ServiceManagement';
+import TeamManagement from './TeamManagement';
+import ServiceAreaManagement from './ServiceAreaManagement';
 
 interface AdminDashboardProps {
   onLogout: () => void;
 }
 
-type ActiveTab = 'providers' | 'reviews' | 'tasks' | 'messaging' | 'gallery' | 'bookings' | 'agents' | 'business-bookings';
+type ActiveTab = 'providers' | 'reviews' | 'tasks' | 'messaging' | 'gallery' | 'hero-slider' | 'bookings' | 'agents' | 'business-bookings' | 'business-accounts' | 'services' | 'team' | 'service-area';
 
 export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('providers');
-  const [adminEmail, setAdminEmail] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminName, setAdminName] = useState('');
   const [newBookingsCount, setNewBookingsCount] = useState(0);
   const [pendingAgentsCount, setPendingAgentsCount] = useState(0);
   const [newBusinessBookingsCount, setNewBusinessBookingsCount] = useState(0);
+  const [pendingBusinessesCount, setPendingBusinessesCount] = useState(0);
 
   useEffect(() => {
     const getAdminInfo = async () => {
       const { data } = await supabase.auth.getUser();
       if (data.user) {
-        setAdminEmail(data.user.email || '');
         setAdminName(data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'Admin');
       }
     };
@@ -38,6 +42,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     fetchNewBookingsCount();
     fetchPendingAgentsCount();
     fetchNewBusinessBookingsCount();
+    fetchPendingBusinessesCount();
   }, []);
 
   const fetchNewBookingsCount = async () => {
@@ -64,6 +69,14 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
     setNewBusinessBookingsCount(count || 0);
   };
 
+  const fetchPendingBusinessesCount = async () => {
+    const { count } = await supabase
+      .from('business_profiles')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'pending');
+    setPendingBusinessesCount(count || 0);
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     onLogout();
@@ -72,12 +85,17 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const navItems = [
     { id: 'bookings',          label: 'Bookings',          icon: CalendarCheck, badge: newBookingsCount },
     { id: 'business-bookings', label: 'Business Bookings', icon: CalendarCheck, badge: newBusinessBookingsCount },
+    { id: 'business-accounts', label: 'Business Accounts', icon: Building2, badge: pendingBusinessesCount },
     { id: 'agents',            label: 'Agents',            icon: Briefcase,    badge: pendingAgentsCount },
     { id: 'providers',         label: 'Providers',         icon: Users },
+    { id: 'services',          label: 'Services',          icon: Wrench },
+    { id: 'team',              label: 'Team Members',      icon: UsersRound },
+    { id: 'service-area',      label: 'Service Area',      icon: MapPin },
     { id: 'reviews',           label: 'Reviews',           icon: MessageSquare },
     { id: 'tasks',             label: 'Tasks',             icon: CheckSquare },
     { id: 'messaging',         label: 'Messages',          icon: MessageSquare },
     { id: 'gallery',           label: 'Gallery',           icon: Image },
+    { id: 'hero-slider',       label: 'Homepage Slider',   icon: Images },
   ];
 
   const getTabIcon = (tab: ActiveTab) => {
@@ -86,7 +104,7 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
   };
 
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="portal-dashboard flex h-screen bg-slate-50">
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 backdrop-blur-sm lg:hidden z-40"
@@ -133,12 +151,12 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
               >
                 <Icon size={20} />
                 <span>{item.label}</span>
-                {'badge' in item && item.badge > 0 && (
+                {'badge' in item && item.badge !== undefined && item.badge > 0 && (
                   <span className="ml-auto bg-red-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center">
                     {item.badge}
                   </span>
                 )}
-                {isActive && !('badge' in item && item.badge > 0) && (
+                {isActive && !('badge' in item && item.badge !== undefined && item.badge > 0) && (
                   <div className="ml-auto w-2 h-2 bg-white rounded-full" />
                 )}
               </button>
@@ -193,12 +211,17 @@ export default function AdminDashboard({ onLogout }: AdminDashboardProps) {
           <div className="p-4 md:p-8">
             {activeTab === 'bookings' && <BookingsManagement />}
             {activeTab === 'business-bookings' && <BusinessBookingsManagement />}
+            {activeTab === 'business-accounts' && <BusinessManagement />}
             {activeTab === 'agents' && <AgentManagement />}
             {activeTab === 'providers' && <ProviderManagement />}
+            {activeTab === 'services' && <ServiceManagement />}
+            {activeTab === 'team' && <TeamManagement />}
+            {activeTab === 'service-area' && <ServiceAreaManagement />}
             {activeTab === 'reviews' && <ReviewManagement />}
             {activeTab === 'tasks' && <TaskAssignment />}
             {activeTab === 'messaging' && <MessagingPanel />}
             {activeTab === 'gallery' && <GalleryManagement />}
+            {activeTab === 'hero-slider' && <HomepageSliderManagement />}
           </div>
         </div>
       </main>

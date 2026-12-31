@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, User, Phone, MapPin, Building2, Briefcase } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 
 interface BusinessRegisterPageProps {
@@ -23,7 +22,7 @@ const INDUSTRIES = [
 const COMPANY_SIZES = ['1–10', '11–50', '51–100', '101–500', '500+'];
 
 export default function BusinessRegisterPage({ onNavigate }: BusinessRegisterPageProps) {
-  const { signUp } = useAuth();
+  const { signUp, signOut } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -60,38 +59,28 @@ export default function BusinessRegisterPage({ onNavigate }: BusinessRegisterPag
 
     setLoading(true);
 
-    const { error: signUpError } = await signUp(form.email, form.password);
-    if (signUpError) {
-      setError(signUpError.message || 'Registration failed');
-      setLoading(false);
-      return;
-    }
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { error: profileError } = await supabase
-        .from('business_profiles')
-        .insert([{
-          id: user.id,
-          company_name: form.company_name.trim(),
-          contact_name: form.contact_name.trim(),
-          email: form.email.trim(),
-          phone: form.phone.trim(),
-          location: form.location.trim(),
-          industry: form.industry,
-          company_size: form.company_size,
-          status: 'pending',
-        }]);
-
-      if (profileError) {
-        console.error('Business profile creation error:', profileError);
+    try {
+      const { error: signUpError } = await signUp(form.email.trim(), form.password, {
+        account_type: 'business',
+        company_name: form.company_name.trim(),
+        contact_name: form.contact_name.trim(),
+        phone: form.phone.trim(),
+        location: form.location.trim(),
+        industry: form.industry,
+        company_size: form.company_size,
+      });
+      if (signUpError) {
+        setError(signUpError.message || 'Registration failed');
+        return;
       }
 
-      await supabase.auth.signOut();
+      await signOut();
+      setSuccess(true);
+    } catch {
+      setError('Could not create your account. Please try again.');
+    } finally {
+      setLoading(false);
     }
-
-    setSuccess(true);
-    setLoading(false);
   };
 
   if (success) {
@@ -113,7 +102,7 @@ export default function BusinessRegisterPage({ onNavigate }: BusinessRegisterPag
                 <h2 className="text-lg font-bold text-gray-900 mb-2">Pending Admin Approval</h2>
                 <p className="text-gray-600 text-sm leading-relaxed">
                   Your business account has been created and is awaiting review by our admin team.
-                  You'll be able to log in once your account is approved.
+                  You'll be able to log in once your account is approved. If email confirmation is enabled, confirm your address first.
                 </p>
               </div>
               <div className="text-sm text-gray-500 space-y-1">
