@@ -37,6 +37,18 @@ type Booking = {
 type BookingMessage = { id: string; booking_id: string; sender_role: 'admin' | 'customer'; sender_id: string; message: string; read_by_customer: boolean; read_by_admin: boolean; created_at: string };
 type DirectMessage = { id: string; customer_id: string; admin_id: string | null; sender_role: 'admin' | 'customer'; sender_id: string; message: string; read_by_customer: boolean; read_by_admin: boolean; created_at: string };
 type Profile = { full_name: string; email: string; phone: string; location: string };
+type RequestServiceItem = { id: string; service_type: string; hiring_type: 'contract' | 'permanent'; preferred_date: string; description: string };
+
+function createUuid() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
+
+function newRequestService(serviceType = ''): RequestServiceItem {
+  return { id: createUuid(), service_type: serviceType, hiring_type: 'contract', preferred_date: '', description: '' };
+}
 
 const GREEN = '#176447';
 const INK = '#17352b';
@@ -59,11 +71,8 @@ function AppContent() {
   const [directUnread, setDirectUnread] = useState(0);
   const [messageSending, setMessageSending] = useState(false);
   const [profile, setProfile] = useState<Profile>({ full_name: '', email: '', phone: '', location: '' });
-  const [selectedService, setSelectedService] = useState('');
   const [bookingLocation, setBookingLocation] = useState('');
-  const [bookingDate, setBookingDate] = useState('');
-  const [bookingDescription, setBookingDescription] = useState('');
-  const [hiringType, setHiringType] = useState<'contract' | 'permanent'>('contract');
+  const [requestServices, setRequestServices] = useState<RequestServiceItem[]>([newRequestService()]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -136,7 +145,9 @@ function AppContent() {
     if (error) return;
     const activeServices = data ?? [];
     setServices(activeServices);
-    setSelectedService(current => current || activeServices[0]?.name || '');
+    setRequestServices(current => current.map(item => item.service_type && activeServices.some(service => service.name === item.service_type)
+      ? item
+      : { ...item, service_type: activeServices[0]?.name ?? '' }));
   }
 
   async function loadCustomerData(currentUser: User) {
@@ -235,33 +246,42 @@ function AppContent() {
 
   async function submitBooking() {
     if (!user) return;
-    if (!selectedService || !profile.full_name.trim() || !profile.phone.trim() || !bookingLocation.trim()) {
-      Alert.alert('A few details are missing', 'Choose a service and add your name, phone number, and service location in Profile.');
+    if (!requestServices.length || requestServices.some(item => !item.service_type) || !profile.full_name.trim() || !profile.phone.trim() || !bookingLocation.trim()) {
+      Alert.alert('A few details are missing', 'Choose at least one service, enter your shared location, and add your name and phone number in Profile.');
       return;
     }
     setLoading(true);
-    const { error } = await supabase.from('service_bookings').insert({
+    const batchId = createUuid();
+    const rows = requestServices.map(item => ({
+      batch_id: batchId,
       customer_id: user.id,
-      service_type: selectedService,
-      hiring_type: hiringType,
+      service_type: item.service_type,
+      hiring_type: item.hiring_type,
       customer_name: profile.full_name.trim(),
       customer_phone: profile.phone.trim(),
       customer_email: profile.email,
       location: bookingLocation.trim(),
-      preferred_date: bookingDate.trim() || null,
-      description: bookingDescription.trim() || null,
+      preferred_date: item.preferred_date.trim() || null,
+      description: item.description.trim() || null,
       status: 'new',
-    });
+    }));
+    const { error } = await supabase.from('service_bookings').insert(rows);
     setLoading(false);
     if (error) {
       Alert.alert('Could not send request', error.message);
       return;
     }
-    setBookingDescription('');
-    setBookingDate('');
+    setRequestServices([newRequestService(services[0]?.name ?? '')]);
+    setBookingLocation('');
     await loadCustomerData(user);
     setTab('Bookings');
-    Alert.alert('Request sent', 'Your request is in. Danhausa Services will contact you to confirm the details.');
+    Alert.alert(rows.length === 1 ? 'Request sent' : 'Combined request sent', rows.length === 1
+      ? 'Your service request is in. Danhausa Services will contact you to confirm the details.'
+      : `${rows.length} services were submitted together as one request. Danhausa Services will contact you to confirm the details.`);
+  }
+
+  function updateRequestService(id: string, updates: Partial<Omit<RequestServiceItem, 'id'>>) {
+    setRequestServices(current => current.map(item => item.id === id ? { ...item, ...updates } : item));
   }
 
   async function saveProfile() {
@@ -296,7 +316,7 @@ function AppContent() {
   if (user && accountType !== 'customer') return <RoleDashboard accountType={accountType} user={user} />;
 
   const requestBooking = (serviceName?: string) => {
-    if (serviceName) setSelectedService(serviceName);
+    setRequestServices([newRequestService(serviceName ?? services[0]?.name ?? '')]);
     setBookingLocation(profile.location);
     setTab('Bookings');
   };
@@ -321,7 +341,7 @@ function AppContent() {
             <Pressable style={styles.heroButton} onPress={() => requestBooking()}><Text style={styles.heroButtonText}>Request a service  →</Text></Pressable>
           </View>
           <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Your requests</Text><Pressable onPress={() => setTab('Bookings')}><Text style={styles.link}>View all</Text></Pressable></View>
-          {bookings.length ? bookings.slice(0, 2).map(item => <BookingCard key={item.id} booking={item} unread={unreadByBooking[item.id] ?? 0} onPress={() => { setSelectedBooking(item); setTab('BookingDetail'); }} />) : <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Your next step is simple</Text><Text style={styles.muted}>Choose a service and send us what you need. We’ll take it from there.</Text></View>}
+          {bookings.length ? <RequestGroups bookings={bookings} unreadByBooking={unreadByBooking} maxGroups={2} onSelect={booking => { setSelectedBooking(booking); setTab('BookingDetail'); }} /> : <View style={styles.emptyCard}><Text style={styles.emptyTitle}>Your next step is simple</Text><Text style={styles.muted}>Choose a service and send us what you need. We’ll take it from there.</Text></View>}
           <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Popular services</Text><Pressable onPress={() => setTab('Services')}><Text style={styles.link}>Explore</Text></Pressable></View>
           {services.slice(0, 3).map(service => <ServiceCard key={service.id} service={service} onBook={() => requestBooking(service.name)} />)}
         </>}
@@ -335,22 +355,27 @@ function AppContent() {
         {tab === 'Bookings' && <>
           <Text style={styles.pageTitle}>Bookings & requests</Text><Text style={styles.pageIntro}>Track what you’ve asked us to help with.</Text>
           <View style={styles.formCard}>
-            <Text style={styles.formTitle}>Request a service</Text>
-            <Text style={styles.label}>Choose a service</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choiceRow}>
-              {services.map(service => <Pressable key={service.id} onPress={() => setSelectedService(service.name)} style={[styles.choice, selectedService === service.name && styles.choiceActive]}><Text style={[styles.choiceText, selectedService === service.name && styles.choiceTextActive]}>{service.name}</Text></Pressable>)}
-            </ScrollView>
-            <Text style={styles.label}>Hiring type</Text>
-            <View style={styles.segment}>
-              {(['contract', 'permanent'] as const).map(type => <Pressable key={type} onPress={() => setHiringType(type)} style={[styles.segmentItem, hiringType === type && styles.segmentActive]}><Text style={[styles.segmentText, hiringType === type && styles.segmentTextActive]}>{type === 'contract' ? 'Contract' : 'Permanent'}</Text></Pressable>)}
-            </View>
+            <Text style={styles.formTitle}>Request multiple services together</Text>
+            <Text style={styles.muted}>Add one or more services. Each service has its own details and preferred date.</Text>
+            {requestServices.map((item, index) => <View key={item.id} style={styles.requestItemCard}>
+              <View style={styles.requestItemHeading}><Text style={styles.requestItemTitle}>Service {index + 1}</Text>{requestServices.length > 1 && <Pressable onPress={() => setRequestServices(current => current.filter(service => service.id !== item.id))}><Text style={styles.removeServiceText}>Remove</Text></Pressable>}</View>
+              <Text style={styles.label}>Service type</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choiceRow}>
+                {services.map(service => <Pressable key={service.id} onPress={() => updateRequestService(item.id, { service_type: service.name })} style={[styles.choice, item.service_type === service.name && styles.choiceActive]}><Text style={[styles.choiceText, item.service_type === service.name && styles.choiceTextActive]}>{service.name}</Text></Pressable>)}
+              </ScrollView>
+              <Text style={styles.label}>Hiring type</Text>
+              <View style={styles.segment}>
+                {(['contract', 'permanent'] as const).map(type => <Pressable key={type} onPress={() => updateRequestService(item.id, { hiring_type: type })} style={[styles.segmentItem, item.hiring_type === type && styles.segmentActive]}><Text style={[styles.segmentText, item.hiring_type === type && styles.segmentTextActive]}>{type === 'contract' ? 'Contract' : 'Permanent'}</Text></Pressable>)}
+              </View>
+              <Field label="Preferred date (optional)" value={item.preferred_date} onChangeText={value => updateRequestService(item.id, { preferred_date: value })} placeholder="YYYY-MM-DD" />
+              <Field label="What do you need for this service? (optional)" value={item.description} onChangeText={value => updateRequestService(item.id, { description: value })} placeholder="Add details for this service" multiline />
+            </View>)}
+            <Pressable style={styles.addServiceButton} onPress={() => setRequestServices(current => [...current, newRequestService(services[0]?.name ?? '')])}><Text style={styles.addServiceText}>＋ Add another service</Text></Pressable>
             <Field label="Service location" value={bookingLocation} onChangeText={setBookingLocation} placeholder="Town, area, or address" />
-            <Field label="Preferred date (optional)" value={bookingDate} onChangeText={setBookingDate} placeholder="YYYY-MM-DD" />
-            <Field label="What do you need? (optional)" value={bookingDescription} onChangeText={setBookingDescription} placeholder="Add useful details" multiline />
-            <PrimaryButton title={loading ? 'Sending…' : 'Send service request'} disabled={loading} onPress={submitBooking} />
+            <PrimaryButton title={loading ? 'Sending…' : requestServices.length === 1 ? 'Send service request' : `Send ${requestServices.length} services together`} disabled={loading} onPress={submitBooking} />
           </View>
           <Text style={[styles.sectionTitle, styles.listTitle]}>Recent requests</Text>
-          {bookings.length ? bookings.map(item => <BookingCard key={item.id} booking={item} unread={unreadByBooking[item.id] ?? 0} onPress={() => { setSelectedBooking(item); setTab('BookingDetail'); }} />) : <EmptyState text="No requests yet. Send one above and it will show here." />}
+          {bookings.length ? <RequestGroups bookings={bookings} unreadByBooking={unreadByBooking} onSelect={booking => { setSelectedBooking(booking); setTab('BookingDetail'); }} /> : <EmptyState text="No requests yet. Send one above and it will show here." />}
         </>}
 
         {tab === 'BookingDetail' && selectedBooking && <>
@@ -362,7 +387,7 @@ function AppContent() {
             <DetailRow label="Hiring type" value={`${selectedBooking.hiring_type || 'contract'} hire`} />
             <DetailRow label="Location" value={selectedBooking.location} />
             <DetailRow label="Preferred date" value={selectedBooking.preferred_date ? new Date(selectedBooking.preferred_date).toLocaleDateString() : 'Flexible'} />
-            <DetailRow label="Request ID" value={selectedBooking.id.slice(0, 8).toUpperCase()} />
+            <DetailRow label="Request ID" value={(selectedBooking.batch_id || selectedBooking.id).slice(0, 8).toUpperCase()} />
             {!!selectedBooking.description && <View style={styles.detailNote}><Text style={styles.label}>Your request</Text><Text style={styles.detailBody}>{selectedBooking.description}</Text></View>}
             {!!selectedBooking.assigned_provider_name && <View style={styles.providerCard}><Text style={styles.providerTitle}>Assigned professional</Text><Text style={styles.detailBody}>{selectedBooking.assigned_provider_name}</Text>{!!selectedBooking.assigned_provider_phone && <Text style={styles.detailBody}>Phone: {selectedBooking.assigned_provider_phone}</Text>}{!!selectedBooking.assigned_provider_email && <Text style={styles.detailBody}>Email: {selectedBooking.assigned_provider_email}</Text>}</View>}
             {!!selectedBooking.admin_notes && <View style={styles.adminNote}><Text style={styles.label}>Note from Danhausa</Text><Text style={styles.detailBody}>{selectedBooking.admin_notes}</Text></View>}
@@ -610,6 +635,42 @@ function BookingCard({ booking, unread = 0, onPress }: { booking: Booking; unrea
   </Pressable>;
 }
 
+type BookingGroup = { key: string; batchId: string | null; items: Booking[] };
+
+function getBookingGroups(bookings: Booking[]): BookingGroup[] {
+  const grouped = new Map<string, Booking[]>();
+  bookings.forEach(booking => {
+    const key = booking.batch_id || booking.id;
+    grouped.set(key, [...(grouped.get(key) ?? []), booking]);
+  });
+  return [...grouped.entries()]
+    .map(([key, items]) => ({ key, batchId: items[0].batch_id, items }))
+    .sort((a, b) => new Date(b.items[0].created_at).getTime() - new Date(a.items[0].created_at).getTime());
+}
+
+function RequestGroups({ bookings, unreadByBooking, onSelect, maxGroups }: { bookings: Booking[]; unreadByBooking: Record<string, number>; onSelect: (booking: Booking) => void; maxGroups?: number }) {
+  const groups = getBookingGroups(bookings).slice(0, maxGroups);
+  return <>{groups.map(group => <RequestGroupCard key={group.key} group={group} unreadByBooking={unreadByBooking} onSelect={onSelect} />)}</>;
+}
+
+function RequestGroupCard({ group, unreadByBooking, onSelect }: { group: BookingGroup; unreadByBooking: Record<string, number>; onSelect: (booking: Booking) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  if (group.items.length === 1) {
+    const booking = group.items[0];
+    return <BookingCard booking={booking} unread={unreadByBooking[booking.id] ?? 0} onPress={() => onSelect(booking)} />;
+  }
+  const first = group.items[0];
+  const unread = group.items.reduce((total, booking) => total + (unreadByBooking[booking.id] ?? 0), 0);
+  return <View style={styles.groupCard}>
+    <Pressable accessibilityRole="button" onPress={() => setExpanded(value => !value)} style={styles.groupHeader}>
+      <View style={styles.groupIcon}><Text style={styles.groupIconText}>☷</Text></View>
+      <View style={styles.groupCopy}><Text style={styles.groupTitle}>{group.items.length} services in one request</Text><Text style={styles.groupMeta}>{group.items.map(item => item.service_type).join(' · ')}</Text><Text style={styles.groupMeta}>{first.location} · {new Date(first.created_at).toLocaleDateString()}</Text></View>
+      <View style={styles.groupSide}><View style={styles.statusPill}><Text style={styles.statusText}>{expanded ? 'Hide' : 'View'}</Text></View>{unread > 0 && <Text style={styles.unreadPill}>{unread} new</Text>}</View>
+    </Pressable>
+    {expanded && <View style={styles.groupItems}>{group.items.map(booking => <BookingCard key={booking.id} booking={booking} unread={unreadByBooking[booking.id] ?? 0} onPress={() => onSelect(booking)} />)}</View>}
+  </View>;
+}
+
 function EmptyState({ text }: { text: string }) { return <View style={styles.emptyCard}><Text style={styles.muted}>{text}</Text></View>; }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -647,6 +708,8 @@ const styles = StyleSheet.create({
   emptyCard: { padding: 18, marginBottom: 20, borderRadius: 18, backgroundColor: 'white', borderWidth: 1, borderColor: BORDER }, emptyTitle: { marginBottom: 5, color: INK, fontWeight: '800', fontSize: 15 }, muted: { color: MUTED, fontSize: 14, lineHeight: 21 },
   serviceCard: { flexDirection: 'row', padding: 15, marginBottom: 12, borderRadius: 18, borderWidth: 1, borderColor: BORDER, backgroundColor: 'white' }, serviceIcon: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#edf5ef' }, serviceIconText: { color: GREEN, fontSize: 20, fontWeight: '800' }, serviceCopy: { flex: 1, marginLeft: 12 }, serviceCategory: { color: GREEN, fontSize: 10, fontWeight: '800', letterSpacing: 0.7, textTransform: 'uppercase' }, serviceName: { marginTop: 3, color: INK, fontWeight: '800', fontSize: 16 }, serviceDescription: { marginTop: 5, color: MUTED, fontSize: 13, lineHeight: 19 }, serviceAction: { marginTop: 9, alignSelf: 'flex-start' },
   bookingCard: { padding: 16, marginBottom: 10, borderWidth: 1, borderColor: BORDER, borderRadius: 17, backgroundColor: 'white' }, bookingTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, bookingName: { flex: 1, color: INK, fontSize: 15, fontWeight: '800' }, statusPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: '#eaf3ee' }, statusText: { color: GREEN, fontSize: 11, fontWeight: '800' }, bookingMeta: { marginTop: 7, color: MUTED, fontSize: 13 }, bookingFooter: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#edf1ee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, unreadPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, color: '#9d3d1e', backgroundColor: '#fff0e8', fontSize: 10, fontWeight: '800' },
+  requestItemCard: { marginTop: 14, padding: 13, borderWidth: 1, borderColor: BORDER, borderRadius: 15, backgroundColor: '#fbfdfb' }, requestItemHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }, requestItemTitle: { color: INK, fontSize: 14, fontWeight: '800' }, removeServiceText: { color: '#a33a35', fontSize: 12, fontWeight: '700' }, addServiceButton: { minHeight: 45, marginTop: 12, marginBottom: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: GREEN, borderRadius: 12, backgroundColor: '#f4f8f5' }, addServiceText: { color: GREEN, fontSize: 13, fontWeight: '800' },
+  groupCard: { marginBottom: 10, overflow: 'hidden', borderWidth: 1, borderColor: BORDER, borderRadius: 17, backgroundColor: 'white' }, groupHeader: { minHeight: 88, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }, groupIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#edf5ef' }, groupIconText: { color: GREEN, fontSize: 18, fontWeight: '800' }, groupCopy: { flex: 1 }, groupTitle: { color: INK, fontSize: 14, fontWeight: '800' }, groupMeta: { marginTop: 4, color: MUTED, fontSize: 11, lineHeight: 16 }, groupSide: { alignItems: 'flex-end', gap: 6 }, groupItems: { paddingHorizontal: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#edf1ee', backgroundColor: '#f7faf8' },
   backLink: { alignSelf: 'flex-start', marginBottom: 12, paddingVertical: 4 }, detailHeading: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }, detailTitle: { flex: 1, color: INK, fontSize: 18, fontWeight: '800' }, detailRow: { paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#eef2ef' }, detailLabel: { marginBottom: 4, color: MUTED, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 }, detailBody: { color: INK, fontSize: 14, lineHeight: 21 }, detailNote: { marginTop: 14, padding: 13, borderRadius: 13, backgroundColor: '#f3f6f4' }, providerCard: { marginTop: 14, padding: 14, borderRadius: 13, borderWidth: 1, borderColor: '#d3e8d9', backgroundColor: '#f0f8f2', gap: 3 }, providerTitle: { marginBottom: 5, color: GREEN, fontSize: 12, fontWeight: '800' }, adminNote: { marginTop: 14, marginBottom: 16, padding: 13, borderRadius: 13, borderWidth: 1, borderColor: '#d6e8dc', backgroundColor: '#f1f7f3' }, cancelButton: { marginTop: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, cancelText: { color: '#a33a35', fontWeight: '700' },
   chatCard: { minHeight: 430, flex: 1, overflow: 'hidden', borderWidth: 1, borderColor: BORDER, borderRadius: 18, backgroundColor: 'white' }, chatList: { flexGrow: 1, padding: 13, gap: 10, backgroundColor: '#f5f8f6' }, messageRow: { flexDirection: 'row', justifyContent: 'flex-start' }, messageRowMine: { justifyContent: 'flex-end' }, messageBubble: { maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16 }, messageMine: { backgroundColor: GREEN, borderBottomRightRadius: 5 }, messageTheirs: { backgroundColor: 'white', borderWidth: 1, borderColor: BORDER, borderBottomLeftRadius: 5 }, messageSender: { marginBottom: 4, color: GREEN, fontSize: 10, fontWeight: '800' }, messageText: { color: INK, fontSize: 14, lineHeight: 20 }, messageTextMine: { color: 'white' }, messageTime: { marginTop: 6, color: MUTED, fontSize: 9, textAlign: 'right' }, messageTimeMine: { color: '#d8ece2' }, composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: BORDER, backgroundColor: 'white' }, composerInput: { flex: 1, maxHeight: 110, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: BORDER, borderRadius: 12, color: INK, fontSize: 14, backgroundColor: '#fafcfb' }, sendButton: { minWidth: 58, height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: GREEN }, sendButtonText: { color: 'white', fontSize: 13, fontWeight: '800' }, unreadBanner: { alignSelf: 'flex-start', marginBottom: 10, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 11, backgroundColor: '#fff0e8' }, unreadText: { color: '#9d3d1e', fontSize: 11, fontWeight: '800' },
   formCard: { padding: 17, marginBottom: 22, borderWidth: 1, borderColor: BORDER, borderRadius: 20, backgroundColor: 'white' }, formTitle: { marginBottom: 14, color: INK, fontSize: 17, fontWeight: '800' }, field: { marginBottom: 14 }, label: { marginBottom: 7, color: '#3e5348', fontSize: 12, fontWeight: '700' }, input: { minHeight: 49, paddingHorizontal: 13, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: BORDER, color: INK, backgroundColor: '#fbfdfb', fontSize: 14 }, textarea: { minHeight: 92, textAlignVertical: 'top' }, disabledInput: { color: '#75877c', backgroundColor: '#f1f5f2' }, choiceRow: { gap: 8, paddingBottom: 15 }, choice: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 11, borderWidth: 1, borderColor: BORDER, backgroundColor: '#fbfdfb' }, choiceActive: { borderColor: GREEN, backgroundColor: '#eaf3ee' }, choiceText: { color: MUTED, fontSize: 12, fontWeight: '600' }, choiceTextActive: { color: GREEN, fontWeight: '800' }, segment: { flexDirection: 'row', marginBottom: 15, padding: 4, borderRadius: 13, backgroundColor: '#f0f4f1' }, segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10 }, segmentActive: { backgroundColor: 'white' }, segmentText: { color: MUTED, fontSize: 13, fontWeight: '700' }, segmentTextActive: { color: GREEN }, primaryButton: { minHeight: 50, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: GREEN }, primaryButtonText: { color: 'white', fontSize: 14, fontWeight: '800' }, buttonDisabled: { opacity: 0.6 }, listTitle: { marginBottom: 12 },
